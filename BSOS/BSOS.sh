@@ -1,7 +1,7 @@
 #!/bin/bash
 if [[ $1 == "run" ]]; then
     shift
-    qemu-system-x86_64 -drive format=raw,file=BSOS.img,if=floppy boot= $@
+    qemu-system-x86_64 -drive format=raw,file=BSOS.img,if=floppy $@
 elif [[ $1 == "chdisk" ]]; then
     echo "BOOT SECTOR"
     dd if=BSOS.img bs=512 count=1 skip=0 | hexdump -C -v

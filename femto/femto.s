@@ -72,7 +72,7 @@ LoadKernelFile:			; The kernel is loaded right after the MBR entries
 	;; 				a buffer in es:bx
 	;; x	0x22: Write File	; Same as 0x21
 	;; 	0x23: Create File	; Takes a name in ds:bx, permisions in ax,
-	;; 				and a buffer in es:si
+	;; 				 a buffer in es:si, and a length in cx
 	;; 	0x24: Delete File	; Takes a file name in ds:bx
 	;; 	0x25: Execute File	; Takes a file name in ds:si, and the
 	;; 					current process in ax
@@ -81,8 +81,10 @@ LoadKernelFile:			; The kernel is loaded right after the MBR entries
 	;; x	0x27: Output ds:bx to console
 	;; 	0x28: Allocate ax bytes of RAM, pointer returned in es:bx
 	;; 	0x29: Free pointer es:bx
-	;; 	0x2A: Set directory to es:bx
-	;; 	0x2B: Clear the directory
+	;; x	0x2A: Set directory to es(es:0 should be the start of the directory entry
+	;; x	0x2B: Clear the directory(Resets to the root directory). It should be
+	;; 		noted that FEMTOS scans the root directory for executing files
+	;; 		from the command line, in addition to local
 	;; x	0x2C: Switch to drive al
 	;; x	0x2D: Change the color of the console to al
 	;; x	0x2E: Set sys flag cl to bl=1: high, bl=0: low, else: toggle
@@ -294,7 +296,7 @@ db 7Fh
 times 15 db 0
 				; Boot sector ending, IT HAS TO BE THIS WAY
 dw 0AA55h
-section .part2	
+section .part2
 CMD:	db "welcome"
 	times 249 db 0
 DSTACK:	 times 64 db 0
@@ -338,7 +340,13 @@ SetupInterupts:
 	inc al
 	mov dx, PrintInt
 	call CreateInterupt
-	mov al, 2Ch
+	mov al, 2Ah
+	mov dx, ChangeDirInt
+	call CreateInterupt
+	inc al
+	mov dx, ResetDirInt
+	call CreateInterupt
+	inc al
 	mov dx, DriveChangeInt
 	call CreateInterupt
 	inc al
@@ -366,7 +374,7 @@ SetupInterupts:
 	sti
 	mov bx, CMD
 RegisterSignals:
-	jmp CLI.ExecFile
+	jmp CLI.ExecFileStart
 CLI:
 	mov bl, 1
 	mov cl, 4
@@ -413,20 +421,21 @@ CLI:
 	cmp byte [CMD], 'd'
 	je .DUMP
 	mov bx, CMD
-.ExecFile:
+.ExecFileStart:
 	inc bx
 	cmp byte [bx], ' '
-	je .ExecFile2
+	je .ExecFileLocateWD
 	cmp byte [bx], 0
-	jne .ExecFile
-.ExecFile2:
+	jne .ExecFileStart
+.ExecFileLocateWD:
 	mov byte [bx], 0
 	inc bx
 	push bx
 	mov si, CMD
 	call LOCATE
 	test word [SysFlags], 64
-	jnz .error
+	jnz .ExecFileLocateRD
+.ExecFileRun:
 	mov ax, 3000h
 	mov es, ax
 	xor bx, bx
@@ -434,7 +443,15 @@ CLI:
 	mov ds, ax
 	pop bx
 	jmp .RUNPRG
-.error:	
+.ExecFileLocateRD:
+	push word [DIR]
+	mov word [DIR], 50h
+	mov si, CMD
+	call LOCATE
+	pop word [DIR]
+	test word [SysFlags], 64
+	jz .ExecFileRun
+.ExecFileError:	
 	mov bl, 0
 	mov cl, 3
 	int 2Eh
@@ -941,6 +958,12 @@ WRITESECTOR:
 	pop es
 	popa
 	ret
+ResetDirInt:
+	mov word [DIR], 50h
+	iret
+ChangeDirInt:
+	mov [DIR], es
+	iret
 SETSIGNALS: db 0b00000011
 SIGNAL_ARG: db 0
 SIGNAL_DEFAULTS:
@@ -969,4 +992,4 @@ SIGNALS:
 .CPDLip: dw 0
 .KBRDcs: dw 0
 .KBRDip: dw 0
-%warning %eval($ - $$) Bytes Long
+%warning %eval($ - $$) Bytes Long, %eval(($ - $$) / 512) Sectors

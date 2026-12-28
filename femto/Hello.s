@@ -8,4 +8,4 @@
 	int 32h
 end:	
 	jmp end
-MSG:	db "Welcome to FEMTOS: Fully Extensible Micro Terminal Operating System", 10, "This is currently incomplete, however development will most likly continue and  can be tracked at https://github.com/EmacsIsBetterThanVi/MicroOSProject." , 10, 0
+MSG:	db "FEMTOS: Fully Extensible Micro Terminal Operating System.", 10, "Copyright (C) 2025  Raphael Wise", 10, "This program comes with ABSOLUTELY NO WARRANTY.", 10, "FEMTOS is currently incomplete, however development will most likly continue and  can be tracked at https://github.com/EmacsIsBetterThanVi/MicroOSProject." , 10, 0
