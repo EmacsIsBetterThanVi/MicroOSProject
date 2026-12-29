@@ -4,8 +4,6 @@
 	times $$ + 3 - $ nop
 IWHEAD:	db 0
 IRHEAD:	db 0
-DLEN:	dw 512
-CDSTART:dw 0
 INT9_SEG:	dw 0
 INT9_OFF:	dw 0
 	;; DISK CONFIG
@@ -20,7 +18,7 @@ VGA_BASE:	dw 0B000h
 VAddr:		dw 0
 Color:		db 03h
 COLS:		db 160
-	;; BOOT STRINGS
+	;; BOOT STRINGS. May be removed or shortend to make room for upgrading locate
 BootLRD:	db "Loaded Root", 10,0
 BootLKF:	db "Loaded Kernel file", 10,0
 BOOT:
@@ -71,17 +69,19 @@ LoadKernelFile:			; The kernel is loaded right after the MBR entries
 	;; x	0x21: Read File		; Takes file start in di, length in si, and
 	;; 				a buffer in es:bx
 	;; x	0x22: Write File	; Same as 0x21
-	;; 	0x23: Create File	; Takes a name in ds:bx, permisions in ax,
+	;; v1	0x23: Create File	; Takes a name in ds:bx, permisions in ax,
 	;; 				 a buffer in es:si, and a length in cx
-	;; 	0x24: Delete File	; Takes a file name in ds:bx
+	;; v1	0x24: Delete File	; Takes a file name in ds:bx
 	;; x	0x25: Execute File	; Takes a file name in ds:si, and the
-	;; 					current process in ax.
+	;; 					current process in ax. [DEPRECATED]
+	;; 					Will be removed when multitasking
+	;; 					is introduced.
 	;; x	0x26: Open File 	; Takes a file name in ds:si, and sets di to
-	;; 		the file start block, and si to the length of the file
+	;; 		the file start block, and si to the length of the file.
 	;; x	0x27: Output ds:bx to console
 	;; 	0x28: Allocate ax bytes of RAM, pointer returned in es:bx
 	;; 	0x29: Free pointer es:bx
-	;; x	0x2A: Set directory to es(es:0 should be the start of the directory entry
+	;; x	0x2A: Set directory to es(es:0 should be the start of the directory entry)
 	;; x	0x2B: Clear the directory(Resets to the root directory). It should be
 	;; 		noted that FEMTOS scans the root directory for executing files
 	;; 		from the command line, in addition to local. Writes the directory
@@ -98,18 +98,18 @@ LoadKernelFile:			; The kernel is loaded right after the MBR entries
 	;; Signals:
 	;; x	0 - EXIT: Raised by CTRL+C   Quits program
 	;; x	TERMinate: Raised by CTRL+X  Force quits program
-	;; 	1 - PAUSe: Raised by CTRL+Z  Sets a program resume vector and pauses
-	;; 	2 - SeLeCT: Raised by CTRL+SPACE Creates a mark to read from console
-	;; 	3 - COPY: Raised by CTRL+SHIFT+C Copies all selected data to the
+	;; v2	1 - PAUSe: Raised by CTRL+Z  Sets a program resume vector and pauses
+	;; v2	2 - SeLeCT: Raised by CTRL+SPACE Creates a mark to read from console
+	;; v2	3 - COPY: Raised by CTRL+SHIFT+C Copies all selected data to the
 	;; 						copy buffer
-	;; 	4 - PASTe: Raised by CTRL+SHIFT+V Pastes the content of the copy
+	;; v2	4 - PASTe: Raised by CTRL+SHIFT+V Pastes the content of the copy
 	;;						buffer
-	;; 	5 - DeLeTE: Raised by CTRL+BACKSPACE Deletes the selected text
-	;; 	6 - CoPy & DeLete: Raised by CTRL+SΗIFT+X Combines the COPY and
+	;; v2	5 - DeLeTE: Raised by CTRL+BACKSPACE Deletes the selected text
+	;; v2	6 - CoPy & DeLete: Raised by CTRL+SΗIFT+X Combines the COPY and
 	;; 						DELETE events
 	;; x	7 - KeyBoaRD: Raised by all other CTRL or ALT key combos
 	;; x	SHutDowN: Raised by CTRL+ALT+SHIFT+BACKSPACE Shuts down the computer
-	;; 	CONTinue: Raised by CTRL+{number key N}, set by CTRL+Z
+	;; v2	CONTinue: Raised by CTRL+{number key N}, set by CTRL+Z
 	;; 
 ;; Helper functions/interupts
 	;;  femto ignores the EXTRA DATA section, the EXECUTABLE permision, and
@@ -132,7 +132,8 @@ LOCATE:
 	push si
 	add bx, 32
 	mov di, bx
-	cmp bx, word [cs:DLEN]
+	cmp word [cs:bx], 0 	; Detects a null in the first byte of the file name as the last file in the directory.
+				;; Delete must use a different control character, possibly EOT(0x4)?
 	je .fail
 .loop:
     mov al, [ds:si]
@@ -263,9 +264,6 @@ print:
 	pop es
 	popa
 	ret
-DriveChangeInt:	
-	mov byte [DISK], al
-	iret
 %if %eval(440 - ($ - $$)) > 0
 %warning %eval(440 - ($ - $$)) bytes remaining
 %elif %eval(440 - ($ - $$)) < 0
@@ -496,6 +494,11 @@ CLI:
 	mov dx, 0
 	mov di, 0
 	mov si, 0
+	cli
+	push ds
+	pop ss
+	xor sp,sp
+	sti
 	call 3000h:0h
 	jmp SIG_EXIT
 .DUMP:
@@ -925,7 +928,7 @@ INVOKE_SIG:			; Invokes signal cl
 	push cs
 	push word .exit
 	push word [cs:bx]
-	push word [cs:bx]
+	push word [cs:bx+2]
 	mov al, 20h
 	out 20h, al
 	retf
@@ -974,6 +977,10 @@ ResetDirInt: 			; TODO: Write the current DIR to disk, and free its buffer.
 ChangeDirInt:
 	mov [DIR], es
 	iret
+DriveChangeInt:	
+	mov byte [DISK], al
+	iret
+
 SETSIGNALS: db 0b00000011
 SIGNAL_DEFAULTS:
 .EXIT:	dw SIG_EXIT
@@ -1001,4 +1008,4 @@ SIGNALS:
 .CPDLip: dw 0
 .KBRDcs: dw 0
 .KBRDip: dw 0
-%warning %eval($ - $$) Bytes Long, %eval(($ - $$) / 512) Sectors
+%warning %eval($ - $$) Bytes Long, %eval(($ - $$) / 512 + 1) Sectors

@@ -8,6 +8,7 @@ all: $(BINFILES) mkimg
 	@nasm -f bin $< -o $@
 
 img/%.inst: img/%.spec %.bin
+	@echo Installing $*
 	@bash $<
 	@touch $@
 

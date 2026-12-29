@@ -33,5 +33,7 @@ times 3 db 0
 times 1536 - ($ - $$) db 0 ; ends the file, ensures it is exactly three sectors
 db 0xFF			   ; The free table is fairly simple, a one in a location means that sector is filled, a zero means it is empty
 db 0xFF			   ; The bits are aranged with the lowest bit representing the lowest sector
-db 0b00000111	
-times 2048 - ($ - $$) db 0 ; ends the free table and ensures it is exactly one sector
+db 0b00000111		   ; When deleting a file, the kernel clears its bits in the free table.
+times 1625 - ($ - $$) db 0 ; ends the free table for the 360kB volume
+db 0b10000000
+times 2048 - ($ - $$) db 0xFF ; ends the free table, fully ocupied, and ensures it is exactly one sector. Disk utilities should generate this on their own.
