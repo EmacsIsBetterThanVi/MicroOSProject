@@ -22,4 +22,4 @@ clean:
 	@rm -rf femto.img
 
 qemu:
-	qemu-system-i386 -machine pc-i440fx-2.10 -drive file=femto.img,if=floppy,format=raw
+	qemu-system-i386 -machine pc-i440fx-2.10 -drive file=femto.img,format=raw

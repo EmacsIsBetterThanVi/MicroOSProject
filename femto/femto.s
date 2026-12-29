@@ -74,8 +74,8 @@ LoadKernelFile:			; The kernel is loaded right after the MBR entries
 	;; 	0x23: Create File	; Takes a name in ds:bx, permisions in ax,
 	;; 				 a buffer in es:si, and a length in cx
 	;; 	0x24: Delete File	; Takes a file name in ds:bx
-	;; 	0x25: Execute File	; Takes a file name in ds:si, and the
-	;; 					current process in ax
+	;; x	0x25: Execute File	; Takes a file name in ds:si, and the
+	;; 					current process in ax.
 	;; x	0x26: Open File 	; Takes a file name in ds:si, and sets di to
 	;; 		the file start block, and si to the length of the file
 	;; x	0x27: Output ds:bx to console
@@ -84,14 +84,15 @@ LoadKernelFile:			; The kernel is loaded right after the MBR entries
 	;; x	0x2A: Set directory to es(es:0 should be the start of the directory entry
 	;; x	0x2B: Clear the directory(Resets to the root directory). It should be
 	;; 		noted that FEMTOS scans the root directory for executing files
-	;; 		from the command line, in addition to local
+	;; 		from the command line, in addition to local. Writes the directory
+	;; 		through to the disk as well. Shutdown will do this automatically.
 	;; x	0x2C: Switch to drive al
 	;; x	0x2D: Change the color of the console to al
 	;; x	0x2E: Set sys flag cl to bl=1: high, bl=0: low, else: toggle
-	;; 	0x2F: Register Signal al, clear with SysFlag 5 set. sets to es:dx
+	;; x	0x2F: Register Signal al, clear with SysFlag 5 set. sets to es:dx
 	;; 	0x30: Launch a new process at address bx(Pauses the current process
 	;; 		and saves it to be resumed).
-	;; 	0x31: Raise Signal al(bl, bh)
+	;; x	0x31: Raise Signal al(bl, bh)
 	;; x	0x32: Return to Kernel
 	;; x	0x33: Read Input
 	;; Signals:
@@ -299,7 +300,7 @@ dw 0AA55h
 section .part2
 CMD:	db "welcome"
 	times 249 db 0
-DSTACK:	 times 64 db 0
+DSTACK:	times 64 db 0		; Lists the complete path to the directory. Will be handled by cd
 CMDp: 	dw 0
 Version:	db "Femto 0.6", 10, 0
 Prompt:	db 13, "FEMTO>", 0
@@ -334,7 +335,10 @@ SetupInterupts:
 	inc al
 	mov dx, WriteInt
 	call CreateInterupt
-	mov al, 26h
+	mov al, 25h
+	mov dx, ExecuteFileInt
+	call CreateInterupt
+	inc al
 	mov dx, OpenInt
 	call CreateInterupt
 	inc al
@@ -373,7 +377,9 @@ SetupInterupts:
 	call CreateInterupt
 	sti
 	mov bx, CMD
-RegisterSignals:
+FinalSetup:
+	;; At a latter point, this will also reload the root directory, so that all entries as opposed to just the first 16 are available 
+	;; This will also push
 	jmp CLI.ExecFileStart
 CLI:
 	mov bl, 1
@@ -598,7 +604,7 @@ ExecuteFileInt:
 SCAN:	db 0x1E, 0x30, 0x2E, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25, 0x26, 0x32, 0x31, 0x18, 0x19, 0x10, 0x13, 0x1F, 0x14, 0x16, 0x2F, 0x11, 0x2D, 0x15, 0x2C, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x35, 0x34, 0x33, 0x27, 0x28, 0x1A, 0x1B, 0x2B, 0x29, 0x39, 0x1C, 0x0E, 0
 LOWER:	db "abcdefghijklmnopqrstuvwxyz1234567890-=/.,;'[]\` ", 10, 8
 UPPER:	db 'ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()_+?><:"{}|~ ', 10, 8
-	;;" Converts the scan code {ah} to the ascii char {al}, upercase if 
+	;;" Converts the scan code {ah} to the ascii char {al}, upercase if shift is held
 ScanCodeToChar:	
 	push bx
 	mov bx, SCAN
@@ -737,7 +743,7 @@ KeyPressInt:
 	mov cl, 5
 	int 2Eh
 	mov cl, 7
-	mov byte [cs:SIGNAL_ARG], al
+	mov bl, al
 	call INVOKE_SIG
 	jmp .end
 .SIGPAUS:
@@ -778,6 +784,7 @@ KeyPressInt:
 .SIGSHDN:
 	mov al, 20h
 	out 20h, al
+	int 0x2B
 	mov ax, 5307h
 	int 15h
 	cli
@@ -925,6 +932,9 @@ INVOKE_SIG:			; Invokes signal cl
 .exit:
 	popa
 	ret
+INVOKE_SIG_INT:
+	call INVOKE_SIG
+	iret
 WRITESECTORS:
 	pusha
 	cmp si, 0
@@ -958,14 +968,13 @@ WRITESECTOR:
 	pop es
 	popa
 	ret
-ResetDirInt:
+ResetDirInt: 			; TODO: Write the current DIR to disk, and free its buffer.
 	mov word [DIR], 50h
 	iret
 ChangeDirInt:
 	mov [DIR], es
 	iret
 SETSIGNALS: db 0b00000011
-SIGNAL_ARG: db 0
 SIGNAL_DEFAULTS:
 .EXIT:	dw SIG_EXIT
 .PAUS:	dw SIG_PAUSE
