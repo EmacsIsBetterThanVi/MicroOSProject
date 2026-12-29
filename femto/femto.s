@@ -251,7 +251,7 @@ print:
 	inc bx
 	mov [es:di], al
 	inc di
-	cmp di, 4000
+	cmp di, 8000
 	jle .scroll_loop
 	pop di
 	sub di, 160
@@ -301,7 +301,7 @@ CMD:	db "welcome"
 	times 249 db 0
 DSTACK:	 times 64 db 0
 CMDp: 	dw 0
-Version:	db "Femto 0.5", 10, 0
+Version:	db "Femto 0.6", 10, 0
 Prompt:	db 13, "FEMTO>", 0
 ERROR:	db "Error: Bad command", 10, 0
 INPUT_BUFFER:	times 32 db 0
